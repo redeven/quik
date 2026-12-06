@@ -32,6 +32,7 @@ import dev.octoshrimpy.quik.common.util.extensions.setBackgroundTint
 import dev.octoshrimpy.quik.common.util.extensions.setTint
 import dev.octoshrimpy.quik.common.widget.PreferenceView
 import dev.octoshrimpy.quik.injection.appComponent
+import dev.octoshrimpy.quik.model.MessageContentFilter
 import dev.octoshrimpy.quik.model.MessageContentFilterData
 import dev.octoshrimpy.quik.databinding.MessageContentFiltersControllerBinding
 import dev.octoshrimpy.quik.databinding.MessageContentFiltersAddDialogBinding
@@ -48,6 +49,7 @@ class MessageContentFiltersController : QkController<MessageContentFiltersContro
 
     private val adapter = MessageContentFiltersAdapter()
     private val saveFilterSubject: Subject<MessageContentFilterData> = PublishSubject.create()
+    private val updateFilterSubject: Subject<Pair<Long, MessageContentFilterData>> = PublishSubject.create()
 
     init {
         appComponent.inject(this)
@@ -79,9 +81,16 @@ class MessageContentFiltersController : QkController<MessageContentFiltersContro
     override fun removeFilter(): Observable<Long> = adapter.removeMessageContentFilter
     override fun addFilter(): Observable<*> = binding.add.clicks()
     override fun saveFilter(): Observable<MessageContentFilterData> = saveFilterSubject
+    override fun editFilter(): Observable<Long> = adapter.editMessageContentFilter
+    override fun updateFilter(): Observable<Pair<Long, MessageContentFilterData>> = updateFilterSubject
 
-    override fun showAddDialog() {
+    override fun showAddDialog() = showFilterDialog(null)
+
+    override fun showEditDialog(filter: MessageContentFilter) = showFilterDialog(filter)
+
+    private fun showFilterDialog(existing: MessageContentFilter?) {
         val layout = MessageContentFiltersAddDialogBinding.inflate(LayoutInflater.from(activity))
+        existing?.let { prefill(layout, it) }
 
         (0 until layout.addDialog.childCount)
             .map { index -> layout.addDialog.getChildAt(index) }
@@ -91,17 +100,38 @@ class MessageContentFiltersController : QkController<MessageContentFiltersContro
             .autoDisposable(scope())
             .subscribe { pref ->
                 pref.checkbox?.let { it.isChecked = !it.isChecked }
-                layout.caseSensitivity.isEnabled = !layout.regexp.isChecked()
-                layout.senderCaseSensitivity.isEnabled = !layout.senderRegexp.isChecked()
+                updateCaseSensitivityEnabled(layout)
             }
 
+        val positiveButton = if (existing == null) R.string.message_content_filters_dialog_create else R.string.button_save
         val dialog = AlertDialog.Builder(activity!!)
                 .setView(layout.root)
-                .setPositiveButton(R.string.message_content_filters_dialog_create) { _, _ ->
-                    createFilter(layout)?.let(saveFilterSubject::onNext)
+                .setPositiveButton(positiveButton) { _, _ ->
+                    val data = createFilter(layout) ?: return@setPositiveButton
+                    when (existing) {
+                        null -> saveFilterSubject.onNext(data)
+                        else -> updateFilterSubject.onNext(existing.id to data)
+                    }
                 }
                 .setNegativeButton(R.string.button_cancel) { _, _ -> }
         dialog.show()
+    }
+
+    private fun prefill(layout: MessageContentFiltersAddDialogBinding, filter: MessageContentFilter) {
+        layout.title.setText(R.string.message_content_filters_dialog_edit_title)
+        layout.senderInput.setText(filter.senderValue)
+        layout.input.setText(filter.value)
+        layout.senderCaseSensitivity.checkbox?.isChecked = filter.senderCaseSensitive
+        layout.senderRegexp.checkbox?.isChecked = filter.senderIsRegex
+        layout.caseSensitivity.checkbox?.isChecked = filter.caseSensitive
+        layout.regexp.checkbox?.isChecked = filter.isRegex
+        layout.contacts.checkbox?.isChecked = filter.includeContacts
+        updateCaseSensitivityEnabled(layout)
+    }
+
+    private fun updateCaseSensitivityEnabled(layout: MessageContentFiltersAddDialogBinding) {
+        layout.caseSensitivity.isEnabled = !layout.regexp.isChecked()
+        layout.senderCaseSensitivity.isEnabled = !layout.senderRegexp.isChecked()
     }
 
     private fun createFilter(layout: MessageContentFiltersAddDialogBinding): MessageContentFilterData? {

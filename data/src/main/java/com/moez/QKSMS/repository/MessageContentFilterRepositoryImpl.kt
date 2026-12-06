@@ -33,21 +33,29 @@ class MessageContentFilterRepositoryImpl @Inject constructor() : MessageContentF
                 .max("id")?.toLong() ?: -1
 
             realm.executeTransaction {
-                realm.insert(
-                    MessageContentFilter(
-                        maxId + 1,
-                        data.value,
-                        data.caseSensitive,
-                        data.isRegex,
-                        data.includeContacts,
-                        data.senderValue,
-                        data.senderCaseSensitive,
-                        data.senderIsRegex
-                    )
-                )
+                realm.insert(data.toFilter(maxId + 1))
             }
         }
     }
+
+    override fun updateFilter(id: Long, data: MessageContentFilterData) {
+        Realm.getDefaultInstance().use { realm ->
+            realm.executeTransaction {
+                realm.insertOrUpdate(data.toFilter(id))
+            }
+        }
+    }
+
+    private fun MessageContentFilterData.toFilter(id: Long) = MessageContentFilter(
+        id,
+        value,
+        caseSensitive,
+        isRegex,
+        includeContacts,
+        senderValue,
+        senderCaseSensitive,
+        senderIsRegex
+    )
 
     override fun getMessageContentFilters(): RealmResults<MessageContentFilter> {
         return Realm.getDefaultInstance()
@@ -62,20 +70,25 @@ class MessageContentFilterRepositoryImpl @Inject constructor() : MessageContentF
             .findFirst()
     }
 
-    override fun isBlocked(messageBody: String, address: String, contactsRepo: ContactRepository): Boolean {
+    override fun findMatchingFilter(
+        messageBody: String,
+        address: String,
+        contactsRepo: ContactRepository
+    ): MessageContentFilter? {
         val isContact = contactsRepo.isContact(address)
         val contactName by lazy { if (isContact) contactsRepo.getContactName(address) else null }
 
         return Realm.getDefaultInstance().use { realm ->
             realm.where(MessageContentFilter::class.java)
                 .findAll()
-                .any { filter ->
+                .firstOrNull { filter ->
                     when {
                         !isContact -> MessageFilterMatcher.matches(filter, messageBody, address)
                         !filter.includeContacts -> false
                         else -> MessageFilterMatcher.matches(filter, messageBody, address, contactName)
                     }
                 }
+                ?.let(realm::copyFromRealm)
         }
     }
 

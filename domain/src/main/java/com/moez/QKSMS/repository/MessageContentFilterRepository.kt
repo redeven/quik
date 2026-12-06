@@ -26,11 +26,13 @@ interface MessageContentFilterRepository {
 
     fun createFilter(data: MessageContentFilterData)
 
+    fun updateFilter(id: Long, data: MessageContentFilterData)
+
     fun getMessageContentFilters(): RealmResults<MessageContentFilter>
 
     fun getMessageContentFilter(id: Long): MessageContentFilter?
 
-    fun isBlocked(messageBody: String, address: String, contactsRepo: ContactRepository): Boolean
+    fun findMatchingFilter(messageBody: String, address: String, contactsRepo: ContactRepository): MessageContentFilter?
 
     fun removeFilter(id: Long)
 

@@ -29,6 +29,7 @@
         android:orientation="vertical">
 
         <dev.octoshrimpy.quik.common.widget.QkTextView
+            android:id="@+id/title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="24dp"

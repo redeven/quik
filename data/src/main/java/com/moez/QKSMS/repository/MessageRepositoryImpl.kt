@@ -704,14 +704,20 @@ open class MessageRepositoryImpl @Inject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-    override fun insertReceivedSms(subId: Int, address: String, body: String, sentTime: Long)
-    : Message {
+    override fun insertReceivedSms(
+        subId: Int,
+        address: String,
+        body: String,
+        sentTime: Long,
+        receivedTime: Long
+    ): Message {
         val threadId = TelephonyCompat.getOrCreateThreadId(context, address)
 
         // insert the message to the native content provider
         val values = contentValuesOf(
             Sms.ADDRESS to address,
             Sms.BODY to body,
+            Sms.DATE to receivedTime,
             Sms.DATE_SENT to sentTime,
             Sms.THREAD_ID to threadId
         )
@@ -733,7 +739,7 @@ open class MessageRepositoryImpl @Inject constructor(
             this.threadId = threadId
             this.subId = subId
 
-            date = System.currentTimeMillis()
+            date = receivedTime
 
             contentId = providerContentId
             boxId = Sms.MESSAGE_TYPE_INBOX

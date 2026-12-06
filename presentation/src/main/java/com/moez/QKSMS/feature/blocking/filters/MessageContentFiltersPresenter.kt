@@ -50,6 +50,16 @@ class MessageContentFiltersPresenter @Inject constructor(
             .subscribeOn(Schedulers.io())
             .autoDisposable(view.scope())
             .subscribe { filterData -> filterRepo.createFilter(filterData) }
+
+        view.editFilter()
+            .autoDisposable(view.scope())
+            .subscribe { id -> filterRepo.getMessageContentFilter(id)?.let(view::showEditDialog) }
+
+        view.updateFilter()
+            .observeOn(Schedulers.io())
+            .subscribeOn(Schedulers.io())
+            .autoDisposable(view.scope())
+            .subscribe { (id, filterData) -> filterRepo.updateFilter(id, filterData) }
     }
 
 }

@@ -77,10 +77,20 @@
         android:tint="?android:attr/textColorSecondary" />
 
     <ImageView
-        android:id="@+id/removeFilter"
+        android:id="@+id/editFilter"
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:layout_marginStart="8dp"
+        android:background="?android:attr/selectableItemBackground"
+        android:contentDescription="@string/message_content_filters_edit_cd"
+        android:padding="12dp"
+        android:src="@drawable/ic_edit_black_24dp"
+        android:tint="?android:attr/textColorSecondary" />
+
+    <ImageView
+        android:id="@+id/removeFilter"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
         android:layout_marginEnd="8dp"
         android:background="?android:attr/selectableItemBackground"
         android:padding="12dp"

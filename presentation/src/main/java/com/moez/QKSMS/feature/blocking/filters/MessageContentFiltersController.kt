@@ -20,6 +20,8 @@ package dev.octoshrimpy.quik.feature.blocking.filters
 
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.EditText
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import com.jakewharton.rxbinding2.view.clicks
 import com.uber.autodispose.android.lifecycle.scope
@@ -27,10 +29,10 @@ import com.uber.autodispose.autoDisposable
 import dev.octoshrimpy.quik.R
 import dev.octoshrimpy.quik.common.base.QkController
 import dev.octoshrimpy.quik.common.util.Colors
-import dev.octoshrimpy.quik.common.util.extensions.makeToast
 import dev.octoshrimpy.quik.common.util.extensions.setBackgroundTint
 import dev.octoshrimpy.quik.common.util.extensions.setTint
 import dev.octoshrimpy.quik.common.widget.PreferenceView
+import dev.octoshrimpy.quik.util.tryOrNull
 import dev.octoshrimpy.quik.injection.appComponent
 import dev.octoshrimpy.quik.model.MessageContentFilter
 import dev.octoshrimpy.quik.model.MessageContentFilterData
@@ -106,15 +108,24 @@ class MessageContentFiltersController : QkController<MessageContentFiltersContro
         val positiveButton = if (existing == null) R.string.message_content_filters_dialog_create else R.string.button_save
         val dialog = AlertDialog.Builder(activity!!)
                 .setView(layout.root)
-                .setPositiveButton(positiveButton) { _, _ ->
-                    val data = createFilter(layout) ?: return@setPositiveButton
-                    when (existing) {
-                        null -> saveFilterSubject.onNext(data)
-                        else -> updateFilterSubject.onNext(existing.id to data)
-                    }
-                }
+                .setPositiveButton(positiveButton, null)
                 .setNegativeButton(R.string.button_cancel) { _, _ -> }
-        dialog.show()
+                .show()
+
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { saveFilterIfValid(layout, dialog, existing) }
+    }
+
+    private fun saveFilterIfValid(
+        layout: MessageContentFiltersAddDialogBinding,
+        dialog: AlertDialog,
+        existing: MessageContentFilter?
+    ) {
+        val data = createFilter(layout) ?: return
+        when (existing) {
+            null -> saveFilterSubject.onNext(data)
+            else -> updateFilterSubject.onNext(existing.id to data)
+        }
+        dialog.dismiss()
     }
 
     private fun prefill(layout: MessageContentFiltersAddDialogBinding, filter: MessageContentFilter) {
@@ -137,31 +148,43 @@ class MessageContentFiltersController : QkController<MessageContentFiltersContro
     private fun createFilter(layout: MessageContentFiltersAddDialogBinding): MessageContentFilterData? {
         val contentRegex = layout.regexp.isChecked()
         val senderRegex = layout.senderRegexp.isChecked()
-        val content = layout.input.text.toString().let { if (contentRegex) it else it.trim() }
-        val sender = layout.senderInput.text.toString().let { if (senderRegex) it else it.trim() }
+        val content = layout.input.text.toString().trim()
+        val sender = layout.senderInput.text.toString().trim()
 
-        if (content.isBlank() && sender.isBlank()) {
-            activity?.makeToast(R.string.message_content_filters_empty_filter)
+        if (content.isEmpty() && sender.isEmpty()) {
+            showError(layout.input, R.string.message_content_filters_dialog_error_empty)
             return null
         }
 
-        if ((contentRegex && !isValidRegex(content)) || (senderRegex && !isValidRegex(sender))) {
-            activity?.makeToast(R.string.message_content_filters_invalid_regex)
+        if (senderRegex && !isValidRegex(sender)) {
+            showError(layout.senderInput, R.string.message_content_filters_dialog_error_invalid_regex)
+            return null
+        }
+
+        if (contentRegex && !isValidRegex(content)) {
+            showError(layout.input, R.string.message_content_filters_dialog_error_invalid_regex)
             return null
         }
 
         return MessageContentFilterData(
-            value = if (content.isBlank()) "" else content,
+            value = content,
             caseSensitive = layout.caseSensitivity.isChecked() && !contentRegex,
             isRegex = contentRegex,
             includeContacts = layout.contacts.isChecked(),
-            senderValue = if (sender.isBlank()) "" else sender,
+            senderValue = sender,
             senderCaseSensitive = layout.senderCaseSensitivity.isChecked() && !senderRegex,
             senderIsRegex = senderRegex
         )
     }
 
-    private fun isValidRegex(pattern: String): Boolean = runCatching { Regex(pattern) }.isSuccess
+    private fun showError(input: EditText, @StringRes message: Int) {
+        input.error = activity?.getString(message)
+        input.requestFocus()
+    }
+
+    // Check if regex is valid. We must use tryOrNull or otherwise risk leaking PII
+    private fun isValidRegex(pattern: String): Boolean =
+        tryOrNull(logOnError = false) { Regex(pattern) } != null
 
     private fun PreferenceView.isChecked(): Boolean = checkbox?.isChecked == true
 
